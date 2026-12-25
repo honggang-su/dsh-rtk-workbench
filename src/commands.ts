@@ -69,6 +69,8 @@ export interface CommandContext {
   readonly config: Config
   /** Persist the pill switch into this profile entry; rejects when unavailable. */
   readonly setUiPill: (enabled: boolean) => Promise<void>
+  /** Persist a volatile switch (rewrite/compress) into this profile entry. */
+  readonly setSwitch: (target: 'rewrite' | 'compress', enabled: boolean) => Promise<void>
   readonly binary: string
   readonly binarySource: string
   /** Live pipeline state: which pipeline runs, where it lives, and its health. */
@@ -235,9 +237,9 @@ export function createCommandHandler(context: CommandContext) {
       `version    : ${await version()}`,
       `recall     : ${await recallState()}`,
       `pipeline   : ${pipeline.mode}${pipeline.dir === '' ? '' : ` (${pipeline.dir})`}  ${pipelineLine}`,
-      `rewrite    : ${flag(config.rewriteEnabled)}   tools: ${config.rewriteTools.join(', ')}`,
+      `rewrite    : ${flag(config.rewriteEnabled.get())}   tools: ${config.rewriteTools.join(', ')}`,
       `guard      : ${config.rewriteSemanticGuard}   (rejects rewrites that drop arguments)`,
-      `compress   : ${flag(config.compressEnabled)}   threshold: ${String(config.compressThresholdBytes)} B`,
+      `compress   : ${flag(config.compressEnabled.get())}   threshold: ${String(config.compressThresholdBytes.get())} B`,
       `awareness  : ${flag(config.awarenessEnabled)}   section: ${AWARENESS_SECTION_NAME}`,
       `deny       : ${flag(config.denyEnabled)}`,
       `patched    : ${context.patched().join(', ') || '(none yet)'}`,
@@ -256,7 +258,7 @@ export function createCommandHandler(context: CommandContext) {
     // while every switch still reads "on". Two independent signals must agree:
     // the probe recorded a problem, and this session's attempts saved nothing.
     if (
-      config.compressEnabled &&
+      config.compressEnabled.get() &&
       pipeline.health === 'problems' &&
       stats.summary.calls >= 5 &&
       stats.summary.savedBytes <= 0
@@ -537,9 +539,13 @@ export function createCommandHandler(context: CommandContext) {
           }
           return { kind: 'success', text: `ui ${flag(enabled)} (saved)` }
         }
-        if (target === 'rewrite') config.rewriteEnabled = enabled
-        else config.compressEnabled = enabled
-        return { kind: 'success', text: `${target} ${flag(enabled)}` }
+        try {
+          await context.setSwitch(target, enabled)
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error)
+          return { kind: 'error', text: `${target} ${flag(enabled)} failed: ${reason}` }
+        }
+        return { kind: 'success', text: `${target} ${flag(enabled)} (saved)` }
       }
       default:
         return { kind: 'success', text: HELP }

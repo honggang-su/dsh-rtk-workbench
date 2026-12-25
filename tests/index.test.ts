@@ -12,17 +12,17 @@ function baseConfig(overrides: Partial<Config> = {}): Config {
     rtkSource: 'auto',
     timeoutMs: 2000,
     coldStartTimeoutMs: 8000,
-    rewriteEnabled: true,
+    rewriteEnabled: { get: () => true },
     rewriteFallback: 'retry',
     rewriteSandboxGuard: 'auto',
     rewriteSemanticGuard: 'enforce',
     shellTools: ['bash', 'pwsh'],
     rewriteTools: ['bash', 'ops_bash', 'pwsh'],
     rewriteExcludeCommands: ['cat', 'type', 'bat', 'less', 'more', 'head', 'tail'],
-    compressEnabled: true,
+    compressEnabled: { get: () => true },
     compressTools: ['*'],
     excludeTools: [],
-    compressThresholdBytes: 2048,
+    compressThresholdBytes: { get: () => 2048 },
     maxPayloadBytes: 2 * 1024 * 1024,
     compressFileTools: false,
     compressThresholdByFamily: { pytest: 512 },
@@ -236,7 +236,7 @@ describe('tool resolution', () => {
 
   it('honours excludeTools and the switches', () => {
     expect(decideTool('some_tool', baseConfig({ excludeTools: ['some_tool'] })).compress).toBe(false)
-    expect(decideTool('bash', baseConfig({ rewriteEnabled: false })).rewrite).toBe(false)
+    expect(decideTool('bash', baseConfig({ rewriteEnabled: { get: () => false } })).rewrite).toBe(false)
     expect(decideTool('some_tool', baseConfig({ compressTools: ['bash'] })).compress).toBe(false)
   })
 })

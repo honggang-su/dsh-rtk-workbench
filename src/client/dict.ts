@@ -118,6 +118,21 @@ const zh = {
   'panel.legacyMeasure': '旧口径记录，仅表示压缩正文省下的估算；未回算为净节省。',
   'panel.noteScope': '省量按原始输出到最终文本的净估算，包含改写/恢复提示；改写本身的压缩收益不计入。',
   'panel.footnote': 'tok 为估算（ASCII ÷4，汉字 ×0.6）；百分比按 UTF-8 字节计算，净节省可为负',
+  'settings.title': 'RTK 工作台',
+  'settings.rewrite': '命令改写',
+  'settings.rewriteHint': '把 git status、ls 等命令换成 rtk 紧凑形态',
+  'settings.compress': '输出压缩',
+  'settings.compressHint': '对大块工具输出再压一次，原文可通过 rtk recall 找回',
+  'settings.threshold': '压缩阈值（字节）',
+  'settings.thresholdHint': '小于这个体积的结果不尝试压缩，默认 2048',
+  'settings.uiPill': '显示节省药丸',
+  'settings.uiPillHint': '在输入框上方显示省 token 的小药丸和详情面板',
+  'settings.save': '保存',
+  'settings.saved': '已保存，立即生效',
+  'settings.loading': '正在读取设置…',
+  'settings.loadFailed': '读取设置失败：{error}',
+  'settings.saveFailed': '保存失败：{error}',
+  'settings.liveNote': '以上设置保存后立即生效，无需重启 DSH。',
 }
 
 const en: Record<keyof typeof zh, string> = {
@@ -227,6 +242,21 @@ const en: Record<keyof typeof zh, string> = {
   'panel.legacyMeasure': 'Recorded under the old measure (compression body only); not recalculated as net savings.',
   'panel.noteScope': 'Savings are net estimates from the original output to the final text, notes included; rewrite compaction itself is not counted.',
   'panel.footnote': 'tok values are estimated (ASCII / 4, CJK x 0.6); percentages use UTF-8 bytes; net savings may be negative',
+  'settings.title': 'RTK Workbench',
+  'settings.rewrite': 'Command rewriting',
+  'settings.rewriteHint': 'Run git status, ls, … through rtk for compact output',
+  'settings.compress': 'Output compression',
+  'settings.compressHint': 'Compress large tool output; originals stay recoverable via rtk recall',
+  'settings.threshold': 'Compression threshold (bytes)',
+  'settings.thresholdHint': 'Results smaller than this are not compressed; default 2048',
+  'settings.uiPill': 'Show savings pill',
+  'settings.uiPillHint': 'Show the token-savings pill and its details panel above the composer',
+  'settings.save': 'Save',
+  'settings.saved': 'Saved, applies immediately',
+  'settings.loading': 'Reading settings…',
+  'settings.loadFailed': 'Failed to read settings: {error}',
+  'settings.saveFailed': 'Failed to save: {error}',
+  'settings.liveNote': 'These settings apply immediately after saving; no DSH restart needed.',
 }
 
 /** Dictionaries handed to `ctx.locale.register`. */

@@ -1,5 +1,6 @@
 /**
- * Read-only HTTP surface for the web UI.
+ * HTTP surface for the web UI: read-only status plus the settings page's
+ * volatile-switch read/write (persisted through the Host settings service).
  *
  * The browser half cannot read host memory, and an external package cannot add
  * a `ctx.remote` endpoint (that needs the repository's typert generation), so a
@@ -142,12 +143,24 @@ export interface InjectingContext {
 }
 
 /** Options for {@link mountStatusRoute}. */
+/** The volatile settings the settings page edits; all apply live. */
+export interface SettingsView {
+  readonly rewriteEnabled: boolean
+  readonly compressEnabled: boolean
+  readonly compressThresholdBytes: number
+  readonly uiPill: boolean
+}
+
 export interface MountOptions {
   /** Prefix route; `/status` and `/doctor` hang below it. */
   readonly path?: string
   readonly sources: StatusSources
   /** Runs the same diagnostics as `/rtk doctor` on demand. */
   readonly doctor: () => Promise<string>
+  /** Current volatile settings for the settings page. */
+  readonly settings?: () => SettingsView
+  /** Persist a validated volatile-settings patch through the Host. */
+  readonly updateSettings?: (patch: Record<string, boolean | number>) => Promise<void>
   /**
    * Admission fence applied to every request (including OPTIONS) before any
    * route logic: return `undefined` to allow, or the HTTP status to answer.
@@ -245,6 +258,27 @@ export function createConnectionAdmission(
 }
 
 /**
+ * Whitelist-validate a settings patch from the wire. Only the four volatile
+ * fields may pass, with exact types; anything else is refused whole.
+ */
+export function validateSettingsPatch(value: unknown): Record<string, boolean | number> | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const patch: Record<string, boolean | number> = {}
+  for (const [key, field] of Object.entries(value as Record<string, unknown>)) {
+    if (key === 'rewriteEnabled' || key === 'compressEnabled' || key === 'uiPill') {
+      if (typeof field !== 'boolean') return undefined
+      patch[key] = field
+    } else if (key === 'compressThresholdBytes') {
+      if (typeof field !== 'number' || !Number.isFinite(field) || field < 0 || field > 64 * 1024 * 1024) return undefined
+      patch[key] = Math.round(field)
+    } else {
+      return undefined
+    }
+  }
+  return Object.keys(patch).length === 0 ? undefined : patch
+}
+
+/**
  * Create the prefix handler.
  *
  * @param options - route prefix, payload sources and the doctor entry point.
@@ -281,6 +315,38 @@ export function createStatusHandler(options: MountOptions): Handler {
         })
         const text = await options.doctor()
         send(response, 200, { ok: true, text })
+        return
+      }
+      if (method === 'GET' && route === '/settings' && options.settings !== undefined) {
+        send(response, 200, { ok: true, settings: options.settings() })
+        return
+      }
+      if (method === 'POST' && route === '/settings' && options.updateSettings !== undefined && options.settings !== undefined) {
+        const chunks: Buffer[] = []
+        let size = 0
+        for await (const chunk of request) {
+          const buf = chunk as Buffer
+          size += buf.length
+          if (size > MAX_DOCTOR_BODY) {
+            send(response, 413, { ok: false, error: 'settings payload too large' })
+            return
+          }
+          chunks.push(buf)
+        }
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        } catch {
+          send(response, 400, { ok: false, error: 'settings payload is not JSON' })
+          return
+        }
+        const patch = validateSettingsPatch(parsed)
+        if (patch === undefined) {
+          send(response, 400, { ok: false, error: 'invalid settings patch' })
+          return
+        }
+        await options.updateSettings(patch)
+        send(response, 200, { ok: true, settings: options.settings() })
         return
       }
       if (method === 'OPTIONS') {

@@ -91,11 +91,11 @@ export function decideTool(name: string, config: Config): ToolDecision {
   // The dialect no longer blocks rewriting: it only selects the pre-filter.
   // `rewriteTools` is an explicit allowlist, and PowerShell is worth trying
   // because the interesting pwsh calls are real programs (git, cargo, docker).
-  const rewrite = !excluded && config.rewriteEnabled && matchesList(name, config.rewriteTools)
+  const rewrite = !excluded && config.rewriteEnabled.get() && matchesList(name, config.rewriteTools)
 
   const compress =
     !excluded &&
-    config.compressEnabled &&
+    config.compressEnabled.get() &&
     (config.compressTools.includes('*') || matchesList(name, config.compressTools))
 
   return { name, dialect, layer, rewrite, compress }

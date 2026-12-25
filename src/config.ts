@@ -33,8 +33,8 @@ export interface Config {
    * the ordinary per-call budget would misread as "rtk is unusable".
    */
   coldStartTimeoutMs: number
-  /** Master switch for command rewriting. */
-  rewriteEnabled: boolean
+  /** Master switch for command rewriting. Volatile: editable live from the settings page. */
+  rewriteEnabled: Live<boolean>
   /**
    * Retry the original command when rtk itself failed to run the rewritten one
    * (spawn denied, binary unusable). A retry can duplicate a partially executed
@@ -59,14 +59,14 @@ export interface Config {
   rewriteTools: string[]
   /** Command words never rewritten: their rtk replacement filters nothing. */
   rewriteExcludeCommands: string[]
-  /** Master switch for tool-output compression. */
-  compressEnabled: boolean
+  /** Master switch for tool-output compression. Volatile: editable live from the settings page. */
+  compressEnabled: Live<boolean>
   /** Tool names eligible for compression; `*` = every tool's text result. */
   compressTools: string[]
   /** Tool names never touched, regardless of other lists. */
   excludeTools: string[]
-  /** Skip compression below this many bytes (one spawn costs ~96 ms). */
-  compressThresholdBytes: number
+  /** Skip compression below this many bytes (one spawn costs ~96 ms). Volatile: editable live. */
+  compressThresholdBytes: Live<number>
   /** Skip compression above this many bytes (rtk caps hook stdin at 64 MiB). */
   maxPayloadBytes: number
   /**
@@ -152,7 +152,7 @@ export const Config: Schema<ConfigInput, Config> = Schema.object({
     .description(
       'Budget for the first call in a fresh host process; the platform may scan the bundled binary on first spawn.',
     ),
-  rewriteEnabled: Schema.boolean().default(true).description('Master switch for command rewriting.'),
+  rewriteEnabled: Schema.boolean().default(true).volatile().description('Master switch for command rewriting.'),
   rewriteFallback: Schema.union(['retry', 'off'])
     .default('retry')
     .description(
@@ -182,7 +182,7 @@ export const Config: Schema<ConfigInput, Config> = Schema.object({
       'Tool names eligible for rewriting. Windows users drive pwsh; rtk still rewrites the external programs called there ' +
         '(git, cargo, docker, ls) and defers on cmdlets, which a local pre-filter skips.',
     ),
-  compressEnabled: Schema.boolean().default(true).description('Master switch for tool-output compression.'),
+  compressEnabled: Schema.boolean().default(true).volatile().description('Master switch for tool-output compression.'),
   compressTools: Schema.array(Schema.string())
     .default(['*'])
     .description("Tool names eligible for compression; '*' means every tool's text result."),
@@ -191,6 +191,7 @@ export const Config: Schema<ConfigInput, Config> = Schema.object({
     .description('Tool names never touched, regardless of other lists.'),
   compressThresholdBytes: Schema.number()
     .default(2048)
+    .volatile()
     .description('Skip compression below this many bytes (one rtk spawn costs ~96 ms).'),
   maxPayloadBytes: Schema.number()
     .default(2 * 1024 * 1024)

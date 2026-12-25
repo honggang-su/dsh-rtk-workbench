@@ -4,6 +4,7 @@ import {
   createConnectionAdmission,
   createStatusHandler,
   mountStatusRoute,
+  validateSettingsPatch,
   STATUS_ROUTE_PATH,
   type MountOptions,
   type StatusSources,
@@ -60,6 +61,23 @@ function handler(overrides: Partial<MountOptions> = {}) {
     ...overrides,
   })
 }
+
+describe('validateSettingsPatch', () => {
+  it('accepts the four volatile fields with exact types', () => {
+    expect(validateSettingsPatch({ rewriteEnabled: false, compressThresholdBytes: 4096.4 })).toEqual({
+      rewriteEnabled: false,
+      compressThresholdBytes: 4096,
+    })
+  })
+
+  it('refuses unknown fields, wrong types and empty patches whole', () => {
+    expect(validateSettingsPatch({ rtkPath: '/tmp/rtk' })).toBeUndefined()
+    expect(validateSettingsPatch({ compressEnabled: 'yes' })).toBeUndefined()
+    expect(validateSettingsPatch({ compressThresholdBytes: -1 })).toBeUndefined()
+    expect(validateSettingsPatch({})).toBeUndefined()
+    expect(validateSettingsPatch(null)).toBeUndefined()
+  })
+})
 
 describe('buildStatusPayload', () => {
   it('maps every source and nulls the absent ones', () => {

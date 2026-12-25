@@ -187,8 +187,8 @@ export function createCompressLayer(options: CompressLayerOptions) {
       const verb = command === undefined ? undefined : verbOf(command)
       const threshold =
         verb === undefined
-          ? config.compressThresholdBytes
-          : (config.compressThresholdByFamily[verb] ?? config.compressThresholdBytes)
+          ? config.compressThresholdBytes.get()
+          : (config.compressThresholdByFamily[verb] ?? config.compressThresholdBytes.get())
       const worthIt =
         inScope && text.length >= threshold && text.length <= config.maxPayloadBytes && !ALREADY_MARKED.test(text)
       if (worthIt) {

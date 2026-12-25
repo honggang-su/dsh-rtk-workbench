@@ -55,6 +55,11 @@ const CSS = `
 .rtkw-doctor-toggle{display:block;width:100%;border:none;background:transparent;color:var(--dsw-alias-label-tertiary);font-size:12px;text-align:left;padding:6px 0 0;cursor:pointer;font-variant-numeric:tabular-nums}
 .rtkw-doctor-toggle:hover{color:var(--dsw-alias-label-secondary)}
 .rtkw-doctor{margin:8px 0 0;padding:8px;border-radius:8px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-secondary);font-size:11px;white-space:pre-wrap;max-height:200px;overflow:auto}
+.rtkw-settings{max-width:560px;color:var(--dsw-alias-label-primary);font-size:13px}
+.rtkw-setting{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--dsw-alias-border-l2)}
+.rtkw-setting label{font-weight:600}
+.rtkw-setting input[type=checkbox]{width:18px;height:18px;flex:none;margin-top:2px;accent-color:var(--dsw-alias-brand-primary)}
+.rtkw-setting input[type=number]{width:120px;flex:none;padding:4px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-size:13px}
 `
 
 let stylesInjected = false

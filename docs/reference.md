@@ -55,7 +55,7 @@ lifetime   : 2 831 compressions, ~1.2M tok saved since 2026-11-05
 
 ## 3. 配置
 
-所有键都在 `cordis.patch.yml` 里可覆盖，加载期校验，非法值直接报错。
+所有键都在 `cordis.patch.yml` 里可覆盖，加载期校验，非法值直接报错。常用四项（`rewriteEnabled`、`compressEnabled`、`compressThresholdBytes`、`uiPill`）是 volatile 字段，也可在 DSH 设置页的「RTK 工作台」分区（或设置 → 插件页签）里直接改，保存后立即生效并写回 profile 配置，无需重启；`/rtk on|off rewrite|compress|ui` 同样持久化。
 
 | 键 | 默认 | 说明 |
 |---|---|---|

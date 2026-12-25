@@ -10,17 +10,17 @@ function baseConfig(overrides: Partial<Config> = {}): Config {
     rtkSource: 'auto',
     timeoutMs: 2000,
     coldStartTimeoutMs: 8000,
-    rewriteEnabled: true,
+    rewriteEnabled: { get: () => true },
     rewriteFallback: 'retry',
     rewriteSandboxGuard: 'auto',
     rewriteSemanticGuard: 'enforce',
     shellTools: ['bash', 'pwsh'],
     rewriteTools: ['bash', 'ops_bash', 'pwsh'],
     rewriteExcludeCommands: ['cat', 'type', 'bat', 'less', 'more', 'head', 'tail'],
-    compressEnabled: true,
+    compressEnabled: { get: () => true },
     compressTools: ['*'],
     excludeTools: [],
-    compressThresholdBytes: 2048,
+    compressThresholdBytes: { get: () => 2048 },
     maxPayloadBytes: 2 * 1024 * 1024,
     compressFileTools: false,
     compressThresholdByFamily: { pytest: 512, cargo: 512, git: 512 },
@@ -181,7 +181,7 @@ describe('compression notes and spill', () => {
     const skipped = vi.fn()
     const spillOf = vi.fn(async () => `[rtk] original saved: ${'p'.repeat(100)}`)
     const original = 'x'.repeat(4096)
-    const layer = makeLayer(baseConfig({ compressThresholdBytes: 512, annotateMinBytes: 500 }), {
+    const layer = makeLayer(baseConfig({ compressThresholdBytes: { get: () => 512 }, annotateMinBytes: 500 }), {
       compress: fakeRoundTrip('x'.repeat(4088)),
       spillOf,
       onCompressed: compressed,
@@ -202,7 +202,7 @@ describe('compression notes and spill', () => {
     const compressed = vi.fn()
     const original = 'x'.repeat(4096)
     const body = 'x'.repeat(4092)
-    const layer = makeLayer(baseConfig({ compressThresholdBytes: 512, annotateMinBytes: 500 }), {
+    const layer = makeLayer(baseConfig({ compressThresholdBytes: { get: () => 512 }, annotateMinBytes: 500 }), {
       compress: fakeRoundTrip(body),
       onCompressed: compressed,
     })
@@ -222,7 +222,7 @@ describe('compression notes and spill', () => {
 
   it('counts UTF-8 bytes rather than characters for the size statistics', async () => {
     const compressed = vi.fn()
-    const layer = makeLayer(baseConfig({ compressThresholdBytes: 10, annotateRewrites: false }), {
+    const layer = makeLayer(baseConfig({ compressThresholdBytes: { get: () => 10 }, annotateRewrites: false }), {
       compress: fakeRoundTrip('短'),
       onCompressed: compressed,
     })

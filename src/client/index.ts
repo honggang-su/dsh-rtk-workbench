@@ -7,8 +7,9 @@
  * comes from that table — the plugin must not install or import its own copy.
  *
  * Copy lives in a locale dictionary (see `dict.ts`); data comes from the host's
- * read-only `GET /api/rtk-workbench/status` route, polled only while the page is
- * visible. Nothing here writes configuration.
+ * `GET /api/rtk-workbench/status` route, polled only while the page is visible.
+ * The settings page reads/writes the volatile switches through
+ * `/api/rtk-workbench/settings`, which persists via the Host settings service.
  *
  * @module dsh-rtk-workbench/client
  */
@@ -154,6 +155,36 @@ function doctorUrl(): string {
   } catch {
     return '/api/rtk-workbench/doctor'
   }
+}
+
+function settingsUrl(): string {
+  try {
+    return new URL('api/rtk-workbench/settings', document.baseURI).pathname
+  } catch {
+    return '/api/rtk-workbench/settings'
+  }
+}
+
+/** The four volatile settings the settings page edits. */
+interface SettingsView {
+  rewriteEnabled: boolean
+  compressEnabled: boolean
+  compressThresholdBytes: number
+  uiPill: boolean
+}
+
+function readSettingsView(value: unknown): SettingsView | undefined {
+  const settings = (value as { settings?: unknown } | null)?.settings as Partial<SettingsView> | undefined
+  if (settings === undefined || settings === null) return undefined
+  if (
+    typeof settings.rewriteEnabled !== 'boolean' ||
+    typeof settings.compressEnabled !== 'boolean' ||
+    typeof settings.compressThresholdBytes !== 'number' ||
+    typeof settings.uiPill !== 'boolean'
+  ) {
+    return undefined
+  }
+  return settings as SettingsView
 }
 
 let inflight = false
@@ -644,6 +675,146 @@ function createClientPlugin(require: (id: string) => unknown): {
     )
   }
 
+
+  function Settings(props: unknown): unknown {
+    const t = pickTranslate(props)
+    const [view, setView] = React.useState<SettingsView | undefined>(undefined)
+    const [threshold, setThreshold] = React.useState<string>('')
+    const [message, setMessage] = React.useState<string>('')
+    const [failed, setFailed] = React.useState<boolean>(false)
+    const [saving, setSaving] = React.useState<boolean>(false)
+
+    React.useEffect(() => {
+      let alive = true
+      void (async () => {
+        try {
+          const response = await fetch(settingsUrl(), { headers: { accept: 'application/json' }, cache: 'no-store' })
+          if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
+          const next = readSettingsView(await response.json())
+          if (next === undefined) throw new Error('unexpected settings payload')
+          if (!alive) return
+          setView(next)
+          setThreshold(String(next.compressThresholdBytes))
+        } catch (error) {
+          if (!alive) return
+          setFailed(true)
+          setMessage(t('settings.loadFailed', { error: error instanceof Error ? error.message : String(error) }))
+        }
+      })()
+      return () => {
+        alive = false
+      }
+    }, [])
+
+    const save = async (patch: Partial<SettingsView>): Promise<void> => {
+      setSaving(true)
+      try {
+        const response = await fetch(settingsUrl(), {
+          method: 'POST',
+          headers: { accept: 'application/json', 'content-type': 'application/json' },
+          body: JSON.stringify(patch),
+        })
+        if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
+        const next = readSettingsView(await response.json())
+        if (next === undefined) throw new Error('unexpected settings payload')
+        setView(next)
+        setThreshold(String(next.compressThresholdBytes))
+        setFailed(false)
+        setMessage(t('settings.saved'))
+        void refresh()
+      } catch (error) {
+        setFailed(true)
+        setMessage(t('settings.saveFailed', { error: error instanceof Error ? error.message : String(error) }))
+      } finally {
+        setSaving(false)
+      }
+    }
+
+    if (view === undefined) {
+      return h(
+        'div',
+        { className: 'rtkw-settings' },
+        h('p', { className: failed ? 'rtkw-note rtkw-warn' : 'rtkw-note', role: 'status' }, message === '' ? t('settings.loading') : message),
+      )
+    }
+
+    const toggle = (
+      key: 'rewriteEnabled' | 'compressEnabled' | 'uiPill',
+      labelKey: string,
+      hintKey: string,
+    ): unknown =>
+      h(
+        'div',
+        { className: 'rtkw-setting', key },
+        h(
+          'div',
+          null,
+          h('label', { htmlFor: `rtkw-${key}` }, t(labelKey)),
+          h('p', { className: 'rtkw-hint' }, t(hintKey)),
+        ),
+        h('input', {
+          id: `rtkw-${key}`,
+          type: 'checkbox',
+          checked: view[key],
+          disabled: saving,
+          onChange: (event: { target: { checked: boolean } }) => {
+            void save({ [key]: event.target.checked } as Partial<SettingsView>)
+          },
+        }),
+      )
+
+    const thresholdValue = Number(threshold)
+    const thresholdValid = threshold.trim() !== '' && Number.isFinite(thresholdValue) && thresholdValue >= 0
+    return h(
+      'div',
+      { className: 'rtkw-settings' },
+      ...element([
+        toggle('rewriteEnabled', 'settings.rewrite', 'settings.rewriteHint'),
+        toggle('compressEnabled', 'settings.compress', 'settings.compressHint'),
+        h(
+          'div',
+          { className: 'rtkw-setting', key: 'threshold' },
+          h(
+            'div',
+            null,
+            h('label', { htmlFor: 'rtkw-threshold' }, t('settings.threshold')),
+            h('p', { className: 'rtkw-hint' }, t('settings.thresholdHint')),
+          ),
+          h('input', {
+            id: 'rtkw-threshold',
+            type: 'number',
+            min: '0',
+            step: '256',
+            value: threshold,
+            disabled: saving,
+            onChange: (event: { target: { value: string } }) => setThreshold(event.target.value),
+          }),
+        ),
+        toggle('uiPill', 'settings.uiPill', 'settings.uiPillHint'),
+        h(
+          'div',
+          { className: 'rtkw-actions' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'rtkw-action',
+              disabled: saving || !thresholdValid || Math.round(thresholdValue) === view.compressThresholdBytes,
+              onClick: () => {
+                void save({ compressThresholdBytes: Math.round(thresholdValue) })
+              },
+            },
+            t('settings.save'),
+          ),
+          message === ''
+            ? null
+            : h('span', { className: failed ? 'rtkw-hint rtkw-warn' : 'rtkw-hint', role: 'status' }, message),
+        ),
+        h('p', { className: 'rtkw-fine' }, t('settings.liveNote')),
+      ]),
+    )
+  }
+
   return {
     name: ID,
     inject: ['slots', 'locale'],
@@ -679,6 +850,20 @@ function createClientPlugin(require: (id: string) => unknown): {
       )
       ctx.slots.inject('shell.overlay', () =>
         ctx.slots.register({ name: 'shell.overlay', id: `${ID}.details`, locale: NS }, Panel),
+      )
+      // Settings page: left-nav section in Settings, plus a tab on the
+      // Settings → Plugins page (same component, same source of truth).
+      ctx.slots.inject('settings.section', () =>
+        ctx.slots.register(
+          { name: 'settings.section', id: ID, order: 30, label: translate('settings.title'), locale: NS },
+          Settings,
+        ),
+      )
+      ctx.slots.inject('settings.plugins.tab', () =>
+        ctx.slots.register(
+          { name: 'settings.plugins.tab', id: ID, order: 30, label: () => translate('settings.title'), locale: NS },
+          Settings,
+        ),
       )
     },
   }

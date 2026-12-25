@@ -38,6 +38,7 @@ interface LoggerLike {
 interface SettingsFormsLike {
   describe(): readonly { readonly ns: string; readonly revision: number }[]
   update(ns: string, patch: object, expectedRevision?: number): Promise<void>
+  configure?(presentation: { auto?: boolean }, owner?: unknown): () => void
 }
 
 /** The Loader's `fiber.entry` augmentation, read structurally. */
@@ -142,9 +143,10 @@ async function denyVerdict(
  * @param rawConfig - validated plugin config.
  */
 export function apply(ctx: Context, rawConfig: ConfigShape): void {
-  // A shallow copy keeps runtime `/rtk on|off rewrite|compress` flips local to
-  // this session. `uiPill` is a volatile config reference, so the copy shares the
-  // same box: `/rtk off ui` persists through the Host instead of assigning here.
+  // A shallow copy of the config; the volatile switches (rewriteEnabled,
+  // compressEnabled, compressThresholdBytes, uiPill) are shared live boxes, so
+  // settings-page and `/rtk on|off` writes through the Host take effect here
+  // immediately without remounting.
   const config: ConfigShape = { ...rawConfig }
   /**
    * Cross-restart counters. Counts, tool names and timestamps only (never
@@ -292,12 +294,12 @@ export function apply(ctx: Context, rawConfig: ConfigShape): void {
           capability.version = (run.stdout || run.stderr).trim()
           capability.detail = `${capability.version} (probe ${String(Date.now() - started)} ms)`
           logger.info?.(
-            `[rtk-workbench] ${capability.detail} via ${resolution.source} — rewrite ${String(config.rewriteEnabled)}, compress ${String(config.compressEnabled)}`,
+            `[rtk-workbench] ${capability.detail} via ${resolution.source} — rewrite ${String(config.rewriteEnabled.get())}, compress ${String(config.compressEnabled.get())}`,
           )
           // A broken recall store does not stop compression, but it silently removes
           // the recovery path: rtk then omits its `[full output: rtk recall …]` hint,
           // so elided text is gone for good. Say so once, with the usual cause.
-          if (config.compressEnabled) await probeRecall()
+          if (config.compressEnabled.get()) await probeRecall()
           await settlePipeline()
           registerAwareness()
           return
@@ -326,7 +328,7 @@ export function apply(ctx: Context, rawConfig: ConfigShape): void {
     // Windows + confined sandbox denies the wrapped command its own child
     // process, so a rewrite would only turn a working command into a failed one.
     allowRewrite: (exec) =>
-      config.rewriteEnabled &&
+      config.rewriteEnabled.get() &&
       !rewritesBlockedBySandbox({
         platform: process.platform,
         guard: config.rewriteSandboxGuard,
@@ -409,7 +411,7 @@ export function apply(ctx: Context, rawConfig: ConfigShape): void {
       // can replace `execute` underneath us. A shell-like name that no config
       // list names is still worth patching when discovery is on.
       const candidate = decision.rewrite || (config.discoverShellTools && isShellLike(exec.name))
-      if (candidate && config.rewriteEnabled) {
+      if (candidate && config.rewriteEnabled.get()) {
         // DSH 0.2.3-alpha.3 captures the exact definition before this waterfall
         // and dispatches exactly it; patch that object when present.
         const dispatched = (exec as { definition?: ToolDefinition }).definition
@@ -481,7 +483,7 @@ export function apply(ctx: Context, rawConfig: ConfigShape): void {
    * session counters survive; the Host refuses a field shadowed by a higher
    * config layer, and that refusal is surfaced to the command.
    */
-  async function persistUiPill(enabled: boolean): Promise<void> {
+  async function persistSettings(patch: Record<string, boolean | number>): Promise<void> {
     const settings = ctx.get('settings') as SettingsFormsLike | undefined
     const entry = (ctx.fiber as unknown as FiberEntryLike).entry?.options?.id
     if (settings === undefined || entry === undefined) {
@@ -489,7 +491,7 @@ export function apply(ctx: Context, rawConfig: ConfigShape): void {
     }
     const write = (): Promise<void> => {
       const view = settings.describe().find(row => row.ns === entry)
-      return settings.update(entry, { uiPill: enabled }, view?.revision)
+      return settings.update(entry, patch, view?.revision)
     }
     try {
       await write()
@@ -500,10 +502,24 @@ export function apply(ctx: Context, rawConfig: ConfigShape): void {
     }
   }
 
+  // This plugin ships its own settings page (settings.section slot), so opt
+  // out of any schema-generated page to avoid a duplicate entry. Policy only:
+  // config reads/writes through the settings service keep working.
+  whenService<SettingsFormsLike>(ctx, 'settings', (settings) => {
+    try {
+      const dispose = settings.configure?.({ auto: false }, ctx.fiber)
+      if (dispose !== undefined) ctx.effect(() => dispose)
+    } catch {
+      /* a duplicate policy registration must not break the plugin */
+    }
+  })
+
   const commandHandler = createCommandHandler({
       ctx,
       config,
-      setUiPill: persistUiPill,
+      setUiPill: (enabled) => persistSettings({ uiPill: enabled }),
+      setSwitch: (target, enabled) =>
+        persistSettings(target === 'rewrite' ? { rewriteEnabled: enabled } : { compressEnabled: enabled }),
       binary,
       binarySource: resolution.source,
       pipeline: () => ({
@@ -577,8 +593,8 @@ export function apply(ctx: Context, rawConfig: ConfigShape): void {
         ...(pipeline.detail === undefined ? {} : { detail: pipeline.detail }),
       }),
       switches: () => ({
-        rewrite: config.rewriteEnabled,
-        compress: config.compressEnabled,
+        rewrite: config.rewriteEnabled.get(),
+        compress: config.compressEnabled.get(),
         awareness: config.awarenessEnabled,
         guard: config.rewriteSemanticGuard,
         deny: config.denyEnabled,
@@ -595,6 +611,13 @@ export function apply(ctx: Context, rawConfig: ConfigShape): void {
       patched: () => rewrites.patchedList(),
       persist: () => ({ enabled: config.statsPersist === 'aggregate' }),
     },
+    settings: () => ({
+      rewriteEnabled: config.rewriteEnabled.get(),
+      compressEnabled: config.compressEnabled.get(),
+      compressThresholdBytes: config.compressThresholdBytes.get(),
+      uiPill: config.uiPill.get(),
+    }),
+    updateSettings: (patch) => persistSettings(patch),
     doctor: async () => {
       const outcome = await commandHandler.handle({ rawInput: 'doctor', agent: undefined })
       return outcome.text ?? ''

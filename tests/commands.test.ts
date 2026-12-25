@@ -9,17 +9,17 @@ function baseConfig(): Config {
     rtkSource: 'auto',
     timeoutMs: 2000,
     coldStartTimeoutMs: 8000,
-    rewriteEnabled: true,
+    rewriteEnabled: { get: () => true },
     rewriteFallback: 'retry',
     rewriteSandboxGuard: 'auto',
     rewriteSemanticGuard: 'enforce',
     shellTools: ['bash', 'pwsh'],
     rewriteTools: ['bash', 'ops_bash', 'pwsh'],
     rewriteExcludeCommands: ['cat'],
-    compressEnabled: true,
+    compressEnabled: { get: () => true },
     compressTools: ['*'],
     excludeTools: [],
-    compressThresholdBytes: 2048,
+    compressThresholdBytes: { get: () => 2048 },
     maxPayloadBytes: 2 * 1024 * 1024,
     compressFileTools: false,
     compressThresholdByFamily: { pytest: 512 },
@@ -71,6 +71,7 @@ function makeHandler(config: Config, overrides: Record<string, unknown> = {}) {
     foreignTransforms: () => 0,
     capability: () => ({ state: 'ok', detail: 'test' }),
     setUiPill: async () => {},
+    setSwitch: async () => {},
     ...overrides,
   } as never)
 }
@@ -147,18 +148,19 @@ describe('/rtk command handler', () => {
     expect(text).toContain('ops_bash')
   })
 
-  it('toggles a switch by mutating the live config', async () => {
-    const config = baseConfig()
-    const handler = makeHandler(config)
+  it('persists a switch through the settings service', async () => {
+    const setSwitch = vi.fn(async () => {})
+    const handler = makeHandler(baseConfig(), { setSwitch })
     expect(await handler.handle({ rawInput: 'off rewrite', agent: {} })).toEqual({
       kind: 'success',
-      text: 'rewrite off',
+      text: 'rewrite off (saved)',
     })
-    expect(config.rewriteEnabled).toBe(false)
+    expect(setSwitch).toHaveBeenCalledWith('rewrite', false)
     expect(await handler.handle({ rawInput: 'on compress', agent: {} })).toEqual({
       kind: 'success',
-      text: 'compress on',
+      text: 'compress on (saved)',
     })
+    expect(setSwitch).toHaveBeenCalledWith('compress', true)
   })
 
   it('rejects an unknown toggle target', async () => {
